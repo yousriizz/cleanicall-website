@@ -2,11 +2,11 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { contact, serviceQuoteUrl } from '@/lib/contact';
-import { findService, photoError, photoLimit, photoTypes } from '@/lib/quote';
-import { services } from '@/lib/services';
+import { findService, photoError, photoLimit, photoTypes, quoteServices } from '@/lib/quote';
+import { buildingMaintenance } from '@/lib/professional-services';
 
 type Photo = { file: File; url: string };
 type Errors = Record<string, string>;
@@ -17,16 +17,50 @@ const inputs = [
   { name: 'email', label: 'E-mail', autoComplete: 'email', type: 'email', maxLength: 254, required: false },
 ] as const;
 
-function subscribe(callback: () => void) {
-  window.addEventListener('popstate', callback);
-  return () => window.removeEventListener('popstate', callback);
+type Choice = { serviceId?: string; profile?: string };
+
+// Seule la lecture de l’URL dépend de la navigation. Le formulaire reste pré-rendu.
+function QuotePreset({ onSelect }: { onSelect: (choice: Choice) => void }) {
+  const query = useSearchParams();
+  const serviceId = findService(query.get('prestation'))?.id;
+  const profile = query.get('profil');
+  useEffect(() => {
+    if (!serviceId && profile !== 'professionnel') return;
+    onSelect({ serviceId, profile: profile === 'professionnel' || serviceId === buildingMaintenance.id ? 'professionnel' : 'particulier' });
+    if (window.location.hash === '#devis') document.getElementById('devis')?.focus({ preventScroll: true });
+  }, [serviceId, profile, onSelect]);
+  return null;
 }
 
-export function QuoteForm({ mode }: { mode: string | undefined }) {
+function validate(data: FormData) {
+  const value = (name: string) => String(data.get(name) ?? '').trim();
+  const issues: Errors = {};
+  if (!findService(value('prestation'))) issues.prestation = 'Choisissez une prestation.';
+  if (value('nom').length < 2) issues.nom = 'Indiquez votre nom (2 caractères minimum).';
+  const phone = value('telephone');
+  if (!/^[+\d().\s-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ''))) {
+    issues.telephone = 'Indiquez un numéro de téléphone de 7 à 15 chiffres.';
+  }
+  if (value('ville').length < 2) issues.ville = 'Indiquez votre ville ou votre code postal.';
+  const email = value('email');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) issues.email = 'Vérifiez votre adresse e-mail.';
+  if (!data.has('information')) issues.information = 'Confirmez avoir lu l’information sur vos données.';
+  return issues;
+}
+
+const subscribeToHost = () => () => {};
+const isLoopback = () => ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+const serverIsLoopback = () => false;
+
+export function QuoteForm({ mode }: { mode: 'test' | 'resend' | undefined }) {
   const router = useRouter();
-  const preset = useSyncExternalStore(subscribe, () => new URLSearchParams(location.search).get('prestation'), () => null);
-  const [selection, setSelection] = useState<string>();
-  const service = findService(selection ?? preset);
+  const loopback = useSyncExternalStore(subscribeToHost, isLoopback, serverIsLoopback);
+  const test = mode === 'test' && loopback;
+  const enabled = test || mode === 'resend';
+  const [choice, setChoice] = useState<Choice>({});
+  const service = findService(choice.serviceId ?? null);
+  const audience = choice.profile ?? 'particulier';
+  const professional = audience === 'professionnel';
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photoMessage, setPhotoMessage] = useState('');
   const photoUrls = useRef(new Set<string>());
@@ -36,15 +70,36 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
   const sending = useRef(false);
   const submission = useRef<{ id: string; version: number } | null>(null);
   const version = useRef(0);
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const applyChoice = useCallback((next: Choice) => {
+    setChoice(next);
+    setMessage('');
+    setErrors(previous => ({ ...previous, prestation: '', profil: '' }));
+    version.current++;
+  }, []);
+
+  function choose(next: Choice) {
+    applyChoice(next);
+    // Un lien de prestation doit pouvoir être réutilisé après un changement manuel.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('prestation') || url.searchParams.has('profil')) {
+      url.searchParams.delete('prestation');
+      url.searchParams.delete('profil');
+      window.history.replaceState(null, '', url);
+    }
+  }
+
   useEffect(() => {
     const urls = photoUrls.current;
     return () => urls.forEach(url => URL.revokeObjectURL(url));
   }, []);
   useEffect(() => {
-    if (message) errorRef.current?.focus();
-  }, [message]);
+    if (!message) return;
+    const form = formRef.current;
+    const firstError = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (firstError ?? form?.querySelector<HTMLElement>('.quote-summary'))?.focus();
+  }, [message, errors]);
 
   function addPhotos(files: FileList | null) {
     const next = [...photos];
@@ -68,27 +123,44 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
     photoUrls.current.delete(photo.url);
     setPhotos(photos.filter(item => item !== photo));
     setPhotoMessage('');
+    setMessage('');
+    setErrors(previous => ({ ...previous, photos: '' }));
     picker.current?.focus();
     version.current++;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
-    const data = new FormData(event.currentTarget);
-    for (const photo of photos) data.append('photos', photo.file);
-    if (submission.current?.version !== version.current) {
-      submission.current = { id: crypto.randomUUID(), version: version.current };
+    if (!enabled || sending.current) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const issues = validate(data);
+    if (Object.keys(issues).length) {
+      setErrors(issues);
+      setMessage('Vérifiez les champs indiqués.');
+      return;
     }
-    data.set('submission', submission.current.id);
+    for (const photo of photos) data.append('photos', photo.file);
     sending.current = true;
     setPending(true);
     setMessage('');
     setErrors({});
     try {
+      if (submission.current?.version !== version.current) {
+        submission.current = { id: crypto.randomUUID(), version: version.current };
+      }
+      data.set('submission', submission.current.id);
       const response = await fetch('/api/devis', { method: 'POST', body: data, signal: AbortSignal.timeout(25000) });
       const result = await response.json();
       if (response.ok && result.redirect === '/merci') {
+        // Next conserve la page dans Activity lors du retour en arrière.
+        form.reset();
+        submission.current = null;
+        photoUrls.current.forEach(url => URL.revokeObjectURL(url));
+        photoUrls.current.clear();
+        setPhotos([]);
+        setPhotoMessage('');
+        setChoice({});
         router.push('/merci');
         return;
       }
@@ -96,9 +168,10 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
       setMessage(result.message ?? 'L’envoi n’a pas pu être confirmé. Réessayez ou utilisez WhatsApp.');
     } catch {
       setMessage('L’envoi n’a pas pu être confirmé. Réessayez ou utilisez WhatsApp.');
+    } finally {
+      sending.current = false;
+      setPending(false);
     }
-    sending.current = false;
-    setPending(false);
   }
 
   function fieldError(name: string) {
@@ -109,20 +182,35 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
     return { 'aria-invalid': Boolean(errors[name]), 'aria-describedby': errors[name] ? `erreur-${name}` : undefined };
   }
 
-  return <form className="quote-form" onSubmit={submit} aria-labelledby="quote-form-title" aria-busy={pending}
-    onChange={() => { version.current++; }} action="/api/devis" method="post" encType="multipart/form-data">
-    <h3 id="quote-form-title">Votre demande de devis</h3>
+  return <form ref={formRef} className="quote-form" onSubmit={submit} aria-labelledby="quote-form-title" noValidate
+    onChange={event => {
+      version.current++;
+      setMessage('');
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+        if (errors[target.name]) setErrors(previous => ({ ...previous, [target.name]: '' }));
+      }
+    }} action="/api/devis" method="post" encType="multipart/form-data">
+    <Suspense fallback={null}><QuotePreset onSelect={applyChoice} /></Suspense>
+    <h3 id="quote-form-title" tabIndex={-1}>Votre demande de devis</h3>
     <p className="quote-muted">Les champs suivis d’un astérisque sont obligatoires.</p>
-    {mode === 'test' && <p className="quote-test">Mode test local. Utilisez des données fictives. Aucun e-mail ne sera envoyé.</p>}
-    {mode !== 'test' && mode !== 'resend' && <p className="quote-muted">Le formulaire n’est pas encore ouvert. Vous pouvez demander votre devis sur WhatsApp.</p>}
-    {message && <p className="quote-error quote-summary" ref={errorRef} tabIndex={-1}>{message}</p>}
-    <fieldset disabled={pending} className="quote-fields">
+    {test && <p className="quote-test">Mode test local. Utilisez des données fictives. Aucun e-mail ne sera envoyé.</p>}
+    {!enabled && <p className="quote-muted">Pour envoyer votre demande, contactez-nous sur WhatsApp. Le formulaire en ligne est indisponible.</p>}
+    {message && <p className="quote-error quote-summary" role="alert" tabIndex={-1}>{message}</p>}
+    <fieldset disabled={pending} className="quote-fields" aria-busy={pending}>
+      <label className="quote-field">Vous êtes
+        <select name="profil" value={audience} onChange={event => choose({ ...choice, profile: event.target.value })} {...fieldState('profil')}>
+          <option value="particulier">Particulier</option>
+          <option value="professionnel">Professionnel</option>
+        </select>
+        {fieldError('profil')}
+      </label>
       <fieldset className="quote-services" aria-describedby={errors.prestation ? 'erreur-prestation' : undefined}>
         <legend>Prestation souhaitée *</legend>
         <div className="quote-options">
-          {services.map(item => <label key={item.id} className="quote-option">
+          {quoteServices.map(item => <label key={item.id} className="quote-option">
             <input className="sr-only" type="radio" name="prestation" value={item.id} required checked={service?.id === item.id}
-              onChange={() => setSelection(item.id)} {...fieldState('prestation')} />
+              onChange={() => choose({ serviceId: item.id, profile: item.id === buildingMaintenance.id ? 'professionnel' : audience })} {...fieldState('prestation')} />
             <span><Image src={item.image} alt="" width={160} height={88} sizes="160px" /><span>{item.title.replace(/^Nettoyage (?:de |d’)?/, '')}</span></span>
           </label>)}
         </div>
@@ -136,20 +224,46 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
           {fieldError(input.name)}
         </label>)}
       </div>
+      {professional && <div className="quote-grid">
+        <label className="quote-field">Entreprise ou organisation
+          <input name="entreprise" autoComplete="organization" maxLength={150} {...fieldState('entreprise')} />
+          {fieldError('entreprise')}
+        </label>
+        <label className="quote-field">Type de locaux
+          <input name="locaux" maxLength={150} placeholder="Bureaux, immeuble, commerce…" {...fieldState('locaux')} />
+          {fieldError('locaux')}
+        </label>
+        <label className="quote-field">Fréquence souhaitée
+          <select name="frequence" {...fieldState('frequence')}>
+            <option value="">À convenir</option>
+            <option value="ponctuelle">Ponctuelle</option>
+            <option value="recurrente">Récurrente</option>
+          </select>
+          {fieldError('frequence')}
+        </label>
+      </div>}
       <label className="quote-field">Description du besoin
         <textarea name="description" rows={3} maxLength={3000} {...fieldState('description')} />
         {fieldError('description')}
       </label>
       <label className="quote-field">Disponibilités
-        <input name="disponibilites" maxLength={150} {...fieldState('disponibilites')} />
+        <input name="disponibilites" maxLength={150} {...fieldState('disponibilites')}
+          aria-describedby={errors.disponibilites ? 'disponibilites-note erreur-disponibilites' : 'disponibilites-note'} />
+        <span id="disponibilites-note" className="quote-muted font-normal">Durée de référence de 1 h 30, à confirmer selon la prestation. Le créneau sera convenu avec Cleanic’All.</span>
         {fieldError('disponibilites')}
       </label>
       <div className="quote-photos">
         <label htmlFor="quote-photos">Photos de la surface</label>
         <p id="quote-photo-help" className="quote-muted">Jusqu’à 3 photos JPEG, PNG ou WebP, 1 Mo chacune. Évitez les visages et documents personnels.</p>
-        <input ref={picker} id="quote-photos" type="file" accept={photoTypes.join(',')} multiple aria-describedby="quote-photo-help"
-          onChange={event => { addPhotos(event.target.files); event.target.value = ''; }} />
+        <div className="quote-picker">
+          <input ref={picker} id="quote-photos" type="file" accept={photoTypes.join(',')} multiple aria-labelledby="quote-picker-label"
+            aria-invalid={Boolean(errors.photos)}
+            aria-describedby={errors.photos ? 'quote-photo-help erreur-photos' : 'quote-photo-help'}
+            onChange={event => { addPhotos(event.target.files); event.target.value = ''; }} />
+          <span id="quote-picker-label">Ajouter des photos</span>
+        </div>
         <p className="quote-error" aria-live="polite">{photoMessage}</p>
+        <p className="sr-only" role="status">{photos.length > 0 && `${photos.length} photo${photos.length > 1 ? 's' : ''} sur ${photoLimit}`}</p>
         {fieldError('photos')}
         {photos.length > 0 && <ul className="quote-previews">
           {photos.map(photo => <li key={photo.url}>
@@ -160,10 +274,10 @@ export function QuoteForm({ mode }: { mode: string | undefined }) {
         </ul>}
       </div>
       <div hidden><label>Site web<input name="site" tabIndex={-1} autoComplete="off" /></label></div>
-      <p className="quote-muted">Cleanic’All utilise ces informations pour traiter votre demande et vous recontacter. Consultez la <Link href="/confidentialite" target="_blank">notice de confidentialité provisoire <span className="sr-only">(nouvel onglet)</span></Link>.</p>
+      <p className="quote-muted">Cleanic’All utilise ces informations pour traiter votre demande et vous recontacter. Consultez la <Link href="/confidentialite" target="_blank">notice de confidentialité.<span className="sr-only"> (nouvel onglet)</span></Link></p>
       <label className="quote-consent"><input type="checkbox" name="information" required {...fieldState('information')} /> <span>J’ai lu l’information sur le traitement de mes données. *</span></label>
       {fieldError('information')}
-      <button className="action-primary action-quote" type="submit" disabled={mode !== 'test' && mode !== 'resend'}>{pending ? 'Envoi en cours…' : 'Envoyer ma demande'}</button>
+      <button className="action-primary action-quote" type="submit" disabled={!enabled}>{pending ? 'Envoi en cours…' : 'Envoyer ma demande'}</button>
     </fieldset>
     <p className="sr-only" role="status">{pending ? 'Envoi de votre demande en cours.' : ''}</p>
     <a className="quote-alternative" href={service ? serviceQuoteUrl(service.message) : contact.whatsapp}>Continuer sur WhatsApp</a>

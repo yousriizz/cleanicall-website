@@ -1,8 +1,10 @@
+import { buildingMaintenance } from '@/lib/professional-services';
 import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { contact } from '@/lib/contact';
 import { bodyBytes, findService, photoBytes, photoError, photoLimit, receiptName } from '@/lib/quote';
+import { quoteConfig } from '@/lib/quote-config';
 import { makeReceipt, privateKey, receiptSeconds } from '@/lib/quote-server';
 
 const windowSeconds = 600;
@@ -16,8 +18,8 @@ function error(message: string, status: number, fields?: Record<string, string>)
   });
 }
 
-async function acceptRequest(key: string, test: boolean) {
-  if (test) {
+async function acceptRequest(key: string, live: Extract<ReturnType<typeof quoteConfig>, { mode: 'resend' }> | null) {
+  if (!live) {
     const now = Date.now();
     for (const [id, attempt] of localAttempts) {
       if (attempt.until <= now) localAttempts.delete(id);
@@ -28,14 +30,15 @@ async function acceptRequest(key: string, test: boolean) {
     return attempt.count <= limit;
   }
 
-  const result = await fetch(process.env.QUOTE_REDIS_URL!, {
+  const result = await fetch(live.redisUrl, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.QUOTE_REDIS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(['EVAL', "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n", 'quote:' + key, windowSeconds]),
+    headers: { Authorization: `Bearer ${live.redisToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(['EVAL', "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n", 1, 'quote:' + key, windowSeconds]),
     signal: AbortSignal.timeout(3500),
+    redirect: 'error',
   });
   const value = (await result.json()).result;
-  if (!result.ok || typeof value !== 'number') throw new Error('Rate limiter unavailable');
+  if (!result.ok || !Number.isSafeInteger(value) || value < 1) throw new Error('Rate limiter unavailable');
   return value <= limit;
 }
 
@@ -69,20 +72,17 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');
   const host = request.headers.get('host') ?? '';
   const loopback = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host);
-  const mode = process.env.QUOTE_MODE;
-  const test = mode === 'test' && loopback;
-  const live = mode === 'resend' && process.env.QUOTE_ORIGIN?.startsWith('https://') &&
-    (process.env.QUOTE_SECRET?.length ?? 0) >= 32 && process.env.QUOTE_REDIS_URL?.startsWith('https://') &&
-    process.env.QUOTE_REDIS_TOKEN && process.env.QUOTE_CLIENT_IP_HEADER &&
-    process.env.RESEND_API_KEY && process.env.QUOTE_FROM;
+  const config = quoteConfig();
+  const test = config?.mode === 'test' && loopback;
+  const live = config?.mode === 'resend' ? config : null;
   if (!test && !live) return error('Le formulaire est indisponible. Vous pouvez utiliser WhatsApp.', 503);
-  if (origin !== (test ? `http://${host}` : process.env.QUOTE_ORIGIN)) return error('Origine non autorisée.', 403);
+  if (origin !== (live?.origin ?? `http://${host}`)) return error('Origine non autorisée.', 403);
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) return error('Format de demande invalide.', 415);
 
-  const ip = test ? 'local-test' : request.headers.get(process.env.QUOTE_CLIENT_IP_HEADER!)?.trim();
+  const ip = live ? request.headers.get(live.ipHeader)?.trim() : 'local-test';
   if (!ip || (!test && !isIP(ip))) return error('Le formulaire est momentanément indisponible.', 503);
   try {
-    if (!await acceptRequest(privateKey(ip), test)) return error('Trop de tentatives. Réessayez dans quelques minutes ou utilisez WhatsApp.', 429);
+    if (!await acceptRequest(privateKey(ip), live)) return error('Trop de tentatives. Réessayez dans quelques minutes ou utilisez WhatsApp.', 429);
   } catch {
     return error('Le formulaire est momentanément indisponible.', 503);
   }
@@ -101,6 +101,15 @@ export async function POST(request: NextRequest) {
   if (form.has('site') && form.get('site') !== '') return error('La demande a été bloquée.', 400);
   const service = findService(get('prestation'));
   const issues: Record<string, string> = {};
+  const providedProfile = form.get('profil');
+  const profile = providedProfile ?? (service?.id === buildingMaintenance.id ? 'professionnel' : 'particulier');
+  if (profile !== 'particulier' && profile !== 'professionnel') issues.profil = 'Sélectionnez un profil valide.';
+  const company = profile === 'professionnel' ? get('entreprise') : '';
+  const premises = profile === 'professionnel' ? get('locaux') : '';
+  const frequency = profile === 'professionnel' ? get('frequence') : '';
+  if (company.length > 150) issues.entreprise = 'Utilisez 150 caractères maximum.';
+  if (premises.length > 150) issues.locaux = 'Utilisez 150 caractères maximum.';
+  if (frequency && frequency !== 'ponctuelle' && frequency !== 'recurrente') issues.frequence = 'Sélectionnez une fréquence valide.';
   if (!service) issues.prestation = 'Choisissez une prestation.';
   if (get('information') !== 'on') issues.information = 'Confirmez avoir lu l’information sur les données.';
   for (const [name, [min, max]] of Object.entries(fields)) {
@@ -114,6 +123,11 @@ export async function POST(request: NextRequest) {
   const photos = form.getAll('photos');
   if (photos.length > photoLimit) issues.photos = `Ajoutez jusqu’à ${photoLimit} photos.`;
   if (Object.keys(issues).length) return error('Vérifiez les champs indiqués.', 422, issues);
+
+  const id = get('submission').toLowerCase();
+  if (live && !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)) {
+    return error('Rechargez le formulaire puis réessayez.', 400);
+  }
 
   const attachments: { filename: string; content: string }[] = [];
   for (const photo of photos) {
@@ -131,22 +145,26 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (!test) {
-    const id = get('submission');
-    if (!/^[a-f0-9-]{36}$/.test(id)) return error('Rechargez le formulaire puis réessayez.', 400);
+  if (live) {
     try {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${live.resendKey}`,
           'Content-Type': 'application/json',
           'Idempotency-Key': `cleanicall-quote/${id}`,
         },
         body: JSON.stringify({
-          from: process.env.QUOTE_FROM,
+          from: live.from,
           to: [contact.email],
           subject: 'Nouvelle demande de devis Cleanic’All',
           text: [
+            `Profil : ${profile}`,
+            ...(profile === 'professionnel' ? [
+              `Entreprise ou organisation : ${company}`,
+              `Type de locaux : ${premises}`,
+              `Fréquence souhaitée : ${frequency === 'recurrente' ? 'récurrente' : frequency || 'à convenir'}`,
+            ] : []),
             `Prestation : ${service?.title}`, `Nom : ${get('nom')}`, `Téléphone : ${phone}`,
             `Ville ou code postal : ${get('ville')}`, `E-mail : ${email}`,
             `Description : ${get('description')}`, `Disponibilités : ${get('disponibilites')}`,
@@ -154,8 +172,11 @@ export async function POST(request: NextRequest) {
           attachments,
         }),
         signal: AbortSignal.timeout(8000),
+        redirect: 'error',
       });
-      if (!response.ok || typeof (await response.json()).id !== 'string') throw new Error('Provider rejected request');
+      if (!response.ok) throw new Error('Provider rejected request');
+      const result = await response.json();
+      if (typeof result?.id !== 'string' || !result.id.trim()) throw new Error('Missing provider receipt');
     } catch {
       return error('L’envoi n’a pas pu être confirmé. Réessayez ou utilisez WhatsApp.', 502);
     }

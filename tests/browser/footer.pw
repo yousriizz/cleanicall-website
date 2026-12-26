@@ -1,0 +1,65 @@
+async page => {
+ const base=new URL(page.url()).origin;
+ const out='output/playwright/footer-compact';
+ const checks=[],errors=[];
+ const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
+ page.on('pageerror',error=>errors.push(error.message));
+ const footer=page.getByRole('contentinfo');
+ for(const width of [1440,768,390,320]){
+  await page.setViewportSize({width,height:1000});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(base);
+  await footer.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.fonts.ready);
+  await footer.locator('img').evaluate(img=>img.decode());
+  check('Footer unique '+width,await footer.count()===1);
+  check('Aucun débordement '+width,await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+  check('Signature retirée '+width,await footer.locator('.footer-signature').count()===0);
+  check('Hauteur compacte '+width,(await footer.boundingBox()).height<(width>700?500:700));
+  check('CTA accessible '+width,await footer.getByRole('link',{name:'Demander un devis',exact:true}).isVisible());
+  check('Logo fidèle '+width,await footer.locator('img').evaluate(img=>Math.abs(img.getBoundingClientRect().width/img.getBoundingClientRect().height-980/360)<.01));
+  check('Pas de mouvement réduit '+width,await footer.locator('.footer-lead').evaluate(el=>getComputedStyle(el).animationName)==='none');
+  await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+  await page.waitForFunction(()=>Math.abs(document.querySelector('.site-footer').getBoundingClientRect().bottom-innerHeight)<2);
+  if(width!==320) await footer.screenshot({path:out+'/footer-'+width+'.png',style:'nextjs-portal,.site-header,.skip-link,.floating-whatsapp,.animated-cursor-layer {visibility:hidden!important}'});
+ }
+ const links=await footer.locator('a').evaluateAll(elements=>elements.map(el=>({href:el.getAttribute('href'),name:el.getAttribute('aria-label')||el.textContent.trim()})));
+ check('Téléphone officiel',links.some(link=>link.href==='tel:+33749816082'));
+ check('E-mail officiel',links.some(link=>link.href==='mailto:contact@cleanicall.com'));
+ check('WhatsApp officiel',links.some(link=>link.href.startsWith('https://wa.me/33749816082')));
+ check('Aucun lien cookies inopérant',!links.some(link=>/cookies/i.test(link.name)));
+ const paths=[...new Set(links.filter(link=>link.href.startsWith('/')).map(link=>link.href.split('#')[0]))];
+ for(const path of paths){
+  const res=await page.request.get(base+path);
+  check('Route joignable '+path,res.status()===200);
+ }
+ await page.goto(base);
+ const targets=await page.getByRole('contentinfo').locator('a[href*="#"]').evaluateAll(elements=>elements.map(el=>new URL(el.href).hash).filter(Boolean));
+ for(const hash of targets) check('Ancre existante '+hash,await page.locator(hash).count()===1);
+ await footer.getByRole('link',{name:'Demander un devis',exact:true}).click();
+ await page.waitForURL('**/#devis');
+ check('CTA ouvre le devis',await page.locator('#devis').isVisible());
+ await footer.scrollIntoViewIfNeeded();
+ const phone=footer.getByRole('link',{name:'07 49 81 60 82',exact:true});
+ await phone.focus();
+ await page.keyboard.press('Shift+Tab');
+ await page.keyboard.press('Tab');
+ check('Focus clavier visible',await phone.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle==='solid'));
+ await footer.getByRole('link',{name:'Retour en haut'}).click();
+ await page.waitForFunction(()=>window.scrollY<2);
+ check('Retour en haut',new URL(page.url()).hash==='#site-top');
+ for(const path of ['/professionnels','/confidentialite','/mentions-legales']){
+  await page.goto(base+path);
+  check('Footer présent '+path,await footer.count()===1);
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await footer.scrollIntoViewIfNeeded();
+ await footer.getByRole('link',{name:'Demander un devis',exact:true}).hover();
+ await page.waitForFunction(()=>document.querySelector('.animated-cursor')?.hasAttribute('data-hover'));
+ check('Curseur néon compatible',await page.locator('.animated-cursor').getAttribute('data-hover')!==null);
+ check('Sélection bleue adaptée au thème',await footer.locator('h2').evaluate(el=>getComputedStyle(el,'::selection').color)===await page.locator('html').evaluate(el=>el.dataset.theme==='dark'?'rgb(147, 194, 255)':'rgb(49, 95, 174)'));
+ check('Copyright dynamique',await footer.locator('.footer-bottom p').innerText().then(s=>s.includes(String(new Date().getFullYear()))));
+ check('Aucune erreur JavaScript',errors.length===0);
+ return {checks,passed:checks.filter(c=>c.pass).length,failed:checks.filter(c=>!c.pass).length,errors};
+}

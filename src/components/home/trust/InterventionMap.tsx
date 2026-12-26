@@ -48,7 +48,7 @@ export function InterventionMap() {
           </fieldset>
           <div className="trust-coverage-selection" aria-live="polite">
             <h3>{selection.name} <span>({selection.code})</span></h3>
-            <p>Les communes desservies restent à confirmer. Indiquez-nous la vôtre pour vérifier votre adresse.</p>
+            <p>Indiquez-nous votre commune pour vérifier si nous pouvons intervenir à votre adresse.</p>
           </div>
           <a className="action-primary action-quote" href={communeUrl.toString()}>Vérifier ma commune</a>
         </div>

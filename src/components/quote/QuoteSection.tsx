@@ -1,9 +1,11 @@
 import Image from 'next/image';
 import { contact } from '@/lib/contact';
 import { Icon } from '@/components/ui/Icon';
+import { quoteConfig } from '@/lib/quote-config';
 import { QuoteForm } from './QuoteForm';
 
 export function QuoteSection() {
+  const formMode = quoteConfig()?.mode;
   return <section id="devis" className="quote-section" aria-labelledby="quote-title" tabIndex={-1}>
     <h2 id="quote-title">Tout commence ici.</h2>
     <p className="quote-intro">Un intérieur transformé, à quelques clics.</p>
@@ -21,7 +23,7 @@ export function QuoteSection() {
         </figure>
         <a className="quote-form-jump" href="#quote-form-title">Utiliser le formulaire</a>
       </div>
-      <QuoteForm mode={process.env.QUOTE_MODE} />
+      <QuoteForm mode={formMode} />
     </div>
   </section>;
 }

@@ -1,0 +1,75 @@
+async page => {
+ const checks=[];
+ const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
+ const out='output/playwright/reviews-cloud';
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const preview='http://127.0.0.1:3060/dev/reviews-cloud';
+ for(const width of [1440,768,390]){
+  await page.setViewportSize({width,height:1000});
+  await page.goto(preview);
+  // Le rendu transitoire de Suspense est inerte et ne porte pas l’identifiant avis.
+  await page.locator('#avis').getByText('Avis sur Google').first().waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  check('Deux rangées '+width,await page.locator('#avis .review-row').count()===2);
+  check('Démonstration identifiée '+width,await page.locator('#avis .reviews-preview-note').isVisible());
+  check('Pas de notes ni faux auteurs '+width,await page.locator('#avis').locator('.review-stars,.review-author,.reviews-rating').count()===0);
+  check('Pas de débordement '+width,await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+  await page.locator('#avis').screenshot({path:out+'/nuage-'+width+'.png'});
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto(preview);
+ await page.locator('#avis').waitFor();
+ const track=page.locator('#avis .review-track').first();
+ await page.waitForFunction(() => {
+  const row = document.querySelector('#avis .review-row');
+  if (!row) return false;
+  row.scrollIntoView({ block: 'center', behavior: 'instant' });
+  return row.getBoundingClientRect().top >= 0;
+ });
+ await page.mouse.move(1,1);
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('#avis .review-track')).animationPlayState==='running');
+ const directions=await page.locator('#avis .review-track').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).animationDirection));
+ check('Sens opposés',directions.join(',')==='normal,reverse');
+ const first=await track.evaluate(el=>getComputedStyle(el).transform);
+ await page.waitForTimeout(300);
+ check('Déplacement effectif',first!==await track.evaluate(el=>getComputedStyle(el).transform));
+ await page.locator('#avis .review-row').first().hover();
+ check('Pause au survol',await track.evaluate(el=>getComputedStyle(el).animationPlayState)==='paused');
+ await page.mouse.move(1,1);
+ const pause=page.locator('#avis .reviews-motion-control button');
+ await pause.focus();
+ check('Pause au focus clavier',await track.evaluate(el=>getComputedStyle(el).animationPlayState)==='paused');
+ await page.keyboard.press('Enter');
+ await page.keyboard.press('Tab');
+ await page.mouse.move(1,1);
+ check('Pause explicite persistante',await pause.getAttribute('aria-pressed')==='true'&&await track.evaluate(el=>getComputedStyle(el).animationPlayState)==='paused');
+ await page.getByRole('button',{name:'Reprendre le défilement'}).click();
+ await page.evaluate(()=>document.activeElement.blur());
+ await page.mouse.move(1,1);
+ check('Reprise',await track.evaluate(el=>getComputedStyle(el).animationPlayState)==='running');
+ await page.locator('#avis .review-row').nth(1).focus();
+ check('Lecture clavier statique et consultable',await page.locator('#avis .review-track').nth(1).evaluate(el=>getComputedStyle(el).animationName)==='none'&&await page.locator('#avis .review-copy').nth(1).isHidden());
+ await page.evaluate(()=>document.activeElement.blur());
+ check('Copies inertes',await page.locator('#avis .review-copy').evaluateAll(elements=>elements.every(el=>el.inert&&el.getAttribute('aria-hidden')==='true')));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ check('Mouvement réduit statique',await track.evaluate(el=>getComputedStyle(el).animationName)==='none');
+ check('Copies masquées en mode réduit',await page.locator('#avis .review-copy').first().isHidden());
+ const mobile=await page.context().browser().newContext({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+ const touch=await mobile.newPage();
+ await touch.goto(preview);
+ await touch.locator('#avis').waitFor();
+ check('Tactile sans animation',await touch.locator('#avis .review-track').first().evaluate(el=>getComputedStyle(el).animationName)==='none');
+ check('Défilement natif tactile',await touch.locator('#avis .review-row').first().evaluate(el=>getComputedStyle(el).overflowX)==='auto'&&await touch.locator('#avis .review-copy').first().isHidden());
+ await mobile.close();
+ await page.goto('http://127.0.0.1:3062/');
+ await page.locator('#avis').scrollIntoViewIfNeeded();
+ check('Accueil conserve deux rangées en attente',await page.locator('#avis .review-row').count()===2 && await page.locator('#avis .review-placeholder').count()>0);
+ check('Attente publique sans faux auteur ou note',await page.locator('#avis .review-author,#avis .review-stars,.reviews-preview-note').count()===0);
+ check('Accueil sans statistique inventée',await page.locator('#avis .reviews-rating').count()===0);
+ check('Lien Google réel',new URL(await page.getByRole('link',{name:'Voir tous les avis'}).getAttribute('href')).hostname==='www.google.com');
+ const response=await page.goto('http://127.0.0.1:3062/dev/reviews-cloud');
+ check('Aperçu inaccessible en production',response.status()===404);
+ check('Aucune erreur JavaScript',errors.length===0);
+ return {checks,passed:checks.filter(c=>c.pass).length,failed:checks.filter(c=>!c.pass).length,errors};
+}

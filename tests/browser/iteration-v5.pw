@@ -1,0 +1,61 @@
+async page => {
+ const base=new URL(page.url()).origin;
+ const out='output/playwright/iteration-v5';
+ const checks=[];
+ const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ for(const width of [1440,768,390]){
+  await page.setViewportSize({width,height:920});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(base);
+  const mobile=width<1100;
+  if(mobile) await page.locator('.menu-toggle').click();
+  const nav=page.getByRole('navigation',{name:mobile?'Navigation principale mobile':'Navigation principale',exact:true});
+  await nav.getByRole('link',{name:'Professionnels'}).click();
+  await page.waitForURL('**/professionnels');
+  check('Lien Professionnels '+width,await page.getByRole('heading',{level:1,name:'Entretien de bâtiments.'}).isVisible());
+  check('Aucun débordement '+width,await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+  check('Préparation du devis professionnel '+width,await page.getByText(/Décrivez les espaces à entretenir/).isVisible());
+  const images=await page.locator('.professionals-page main img').evaluateAll(async images=>{
+   await Promise.all(images.map(img=>{img.loading='eager';return img.decode()}));
+   return images.length;
+  });
+  check('Sept images chargées '+width,images===7);
+  check('Six prestations professionnelles '+width,await page.locator('.pro-service-card').count()===6);
+  await page.screenshot({path:out+'/professionnels-'+width+'.png',fullPage:true});
+  await page.getByRole('link',{name:'Demander un devis professionnel'}).click();
+  await page.waitForURL('**/?prestation=batiments&profil=professionnel#devis');
+  const form=page.locator('.quote-form');
+  await page.waitForFunction(()=>document.querySelector('[name=profil]').value==='professionnel');
+  check('Devis présélectionné '+width,await form.locator('input[value=batiments]').isChecked());
+  check('Champs professionnels visibles '+width,await form.getByLabel('Entreprise ou organisation').isVisible());
+ }
+ const form=page.locator('.quote-form');
+ await form.getByLabel('Vous êtes').selectOption('particulier');
+ check('Profil particulier revient au parcours standard',await form.getByLabel('Entreprise ou organisation').count()===0);
+ await form.getByLabel('Vous êtes').selectOption('professionnel');
+ await form.getByLabel('Entreprise ou organisation').fill('Société de test');
+ await form.getByLabel('Type de locaux').fill('Bureaux');
+ await form.getByLabel('Fréquence souhaitée').selectOption('recurrente');
+ await form.locator('input[name=nom]').fill('Recette Cleanicall');
+ await form.locator('input[name=telephone]').fill('0600000000');
+ await form.locator('input[name=ville]').fill('75001');
+ await form.locator('input[name=information]').check();
+ await page.locator('#devis').screenshot({path:out+'/devis-pro-390.png',style:'.site-header {visibility:hidden!important}'});
+ const invalid=await page.evaluate(async()=>{
+  const data=new FormData(document.querySelector('.quote-form'));
+  data.set('frequence','incorrecte');
+  const res=await fetch('/api/devis',{method:'POST',body:data});
+  return [res.status,(await res.json()).fields.frequence];
+ });
+ check('Fréquence invalide refusée par le serveur',invalid[0]===422&&Boolean(invalid[1]));
+ const sent=page.waitForRequest(req=>req.url().endsWith('/api/devis')&&req.method()==='POST');
+ await form.getByRole('button',{name:'Envoyer ma demande'}).click();
+ const body=(await sent).postData();
+ await page.waitForURL('**/merci');
+ check('Champs professionnels envoyés',body.includes('Société de test')&&body.includes('recurrente'));
+ check('Confirmation de test sans e-mail',await page.getByRole('heading',{name:'Demande de test validée.'}).isVisible());
+ check('Aucune erreur JavaScript',errors.length===0);
+ return {checks,passed:checks.filter(x=>x.pass).length,failed:checks.filter(x=>!x.pass).length};
+}

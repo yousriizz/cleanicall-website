@@ -30,33 +30,39 @@ async (page) => {
     check('Sections de confiance puis devis en ordre ' + width, await p.locator('main > section').evaluateAll(elements =>
       elements.map(element => element.id).slice(-5).join(',') === 'avis,comment-ca-marche,zone-intervention,partenariats,devis'));
     check('Pas de débordement ' + width, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    check('Trois étapes lisibles ' + width, await steps.count() === 3 && await steps.last().isVisible());
-    check('Avis identifiés comme provisoires ' + width, await p.getByText('Données Google en attente de vérification').isVisible() && await p.locator('#avis blockquote').count() === 0);
+    check('Trois étapes lisibles ' + width, await steps.count() === 3 && (width === 1440 ? await steps.filter({ visible: true }).count() === 1 : await steps.last().isVisible()));
+    check('Accès aux avis Google sans témoignage fictif ' + width, await p.getByText('Retrouvez les avis sur Google').isVisible() && await p.locator('#avis blockquote').count() === 0);
     check('Deux destinations Google ' + width, (await p.getByRole('link', { name: 'Voir tous les avis' }).getAttribute('href')).startsWith('https://www.google.com/maps/place/') &&
       (await p.getByRole('link', { name: 'Laisser un avis' }).getAttribute('href')).endsWith('/review'));
 
     if (width === 1440) {
       const track = story.locator('.trust-story-track');
       await track.scrollIntoViewIfNeeded();
-      const start = await track.evaluate(element => element.getBoundingClientRect().top + scrollY - 94);
+      await p.waitForFunction(() => document.querySelector('.trust-story-track')?.hasAttribute('data-step'));
+      const { start, distance } = await track.evaluate(element => {
+        const scene = element.querySelector('.trust-story-scene');
+        return { start: element.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(scene).top),
+          distance: element.offsetHeight - scene.offsetHeight };
+      });
       const sample = async offset => {
         await p.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), start + offset);
         await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         return track.evaluate(element => ({
           y: element.querySelector('.trust-story-scene').getBoundingClientRect().top,
-          image: [...element.querySelectorAll('.trust-shot')].map(img => {
-            const style = getComputedStyle(img);
-            return style.opacity + ':' + style.transform;
-          }).join(','),
-          text: [...element.querySelectorAll('.trust-story-copy')].map(card => getComputedStyle(card).opacity),
+          step: element.dataset.step,
+          visible: [...element.querySelectorAll('.trust-story-step')].map(card => getComputedStyle(card).visibility === 'visible'),
+          highlights: [...element.querySelectorAll('.trust-story-progress span')].map(mark => getComputedStyle(mark).color),
+          numbers: [...element.querySelectorAll('.trust-step-number')].filter(n => getComputedStyle(n).display !== 'none').length,
         }));
       };
-      const first = await sample(120);
-      const middle = await sample(540);
-      const last = await sample(780);
-      const reverse = await sample(540);
-      check('Visuel sticky sur plusieurs positions', [first, middle, last].every(state => Math.abs(state.y - 94) < 1), [first.y, middle.y, last.y]);
-      check('Transformations pilotées par le scroll', new Set([first.image, middle.image, last.image]).size === 3 && first.text.join() !== middle.text.join(), { first, middle, last });
+      const first = await sample(distance * .12);
+      const middle = await sample(distance * .5);
+      const last = await sample(distance * .85);
+      const reverse = await sample(distance * .5);
+      check('Visuel sticky sur plusieurs positions', [first, middle, last].every(state => Math.abs(state.y - 94) < 1));
+      check('Une étape et un indicateur sur chaque position', [first, middle, last].every((state, index) =>
+        state.step === String(index + 1) && state.visible.filter(Boolean).length === 1 &&
+        state.visible[index] && state.numbers === 0 && state.highlights.filter(c => c === state.highlights[index]).length === 1));
       check('Retour exact à la même progression', JSON.stringify(reverse) === JSON.stringify(middle), reverse);
       await sample(-150);
       await p.waitForTimeout(400);

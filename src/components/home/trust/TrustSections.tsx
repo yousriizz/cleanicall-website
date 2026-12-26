@@ -1,7 +1,9 @@
+import Link from 'next/link';
 import Image from 'next/image';
 import { contact, serviceQuoteUrl } from '@/lib/contact';
-import { getVerifiedGoogleReviews, googleReviewsLinks } from '@/lib/google-reviews';
+import { GoogleReviews } from './GoogleReviews';
 import { InterventionMap } from './InterventionMap';
+import { StoryTrack } from './StoryTrack';
 import './trust.css';
 
 const steps = [
@@ -11,42 +13,6 @@ const steps = [
 ];
 
 const audiences = ['Hôtels', 'Conciergeries Airbnb', 'Bureaux', 'Syndics et gestionnaires de biens', 'Entreprises du BTP'];
-
-function GoogleReviews() {
-  const snapshot = getVerifiedGoogleReviews();
-
-  return (
-    <section id="avis" className="trust-section trust-reviews" aria-labelledby="reviews-title">
-      <div>
-        <p className="trust-label">Avis Google</p>
-        <h2 id="reviews-title">L’expérience de nos clients.</h2>
-      </div>
-      <div className="trust-review-copy">
-        {snapshot ? (
-          <>
-            <p className="trust-review-rating"><strong>{new Intl.NumberFormat('fr-FR').format(snapshot.rating)} / 5</strong> · {snapshot.count} avis</p>
-            <p>Vérifié le <time dateTime={snapshot.fetchedAt}>{new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' }).format(new Date(snapshot.fetchedAt))}</time>.</p>
-            {snapshot.testimonials.map(review => (
-              <figure key={review.id}>
-                <blockquote>{review.text}</blockquote>
-                <figcaption>{review.author}</figcaption>
-              </figure>
-            ))}
-          </>
-        ) : (
-          <>
-            <p className="trust-review-status">Données Google en attente de vérification</p>
-            <p>Retrouvez les avis directement sur la fiche Google de Cleanic’All. La note et le nombre d’avis seront affichés ici après vérification.</p>
-          </>
-        )}
-        <div className="trust-actions">
-          <a className="action-primary action-quote" href={googleReviewsLinks.listing}>Voir tous les avis</a>
-          <a className="action-secondary" href={googleReviewsLinks.write}>Laisser un avis</a>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 const storyImages = [
   '/images/appartement/envoyer-photo-sans-personnes.webp',
@@ -61,7 +27,7 @@ function CleaningStory() {
       <div className="trust-section">
         <p className="trust-label">Comment ça marche</p>
         <h2 id="story-title">Trois étapes.<br />Un intérieur transformé.</h2>
-        <div className="trust-story-track">
+        <StoryTrack>
           <div className="trust-story-scene">
             <figure className="trust-machine">
               <div className="trust-machine-frame">
@@ -69,7 +35,6 @@ function CleaningStory() {
                 <Image className="trust-shot trust-shot-calendar" src={storyImages[1]} alt="" fill sizes={machineSizes} />
                 <Image className="trust-shot trust-shot-result" src={storyImages[2]} alt="" fill sizes={machineSizes} />
               </div>
-              <figcaption>Illustrations générées à titre provisoire</figcaption>
             </figure>
             <div className="trust-story-narrative">
               <div className="trust-story-progress" aria-hidden="true">
@@ -82,19 +47,16 @@ function CleaningStory() {
                       <span className="trust-step-number" aria-hidden="true">0{index + 1}</span>
                       <h3>{step.title}</h3>
                       <p>{step.description}</p>
-                      {index > 0 && (
-                        <figure className="trust-static-shot">
-                          <Image src={storyImages[index]} alt="" fill sizes="(max-width: 900px) 92vw, 700px" />
-                          <figcaption>Illustration générée</figcaption>
-                        </figure>
-                      )}
+                      <figure className="trust-static-shot">
+                        <Image src={storyImages[index]} alt="" fill sizes="(min-width: 1280px) 395px, (min-width: 900px) 32vw, 92vw" />
+                      </figure>
                     </div>
                   </li>
                 ))}
               </ol>
             </div>
           </div>
-        </div>
+        </StoryTrack>
         <a className="action-primary action-quote trust-story-action" href={contact.whatsapp}>Envoyer mes photos sur WhatsApp</a>
       </div>
     </section>
@@ -107,9 +69,12 @@ function ProfessionalPartnership() {
       <div className="trust-partnership">
         <div>
           <p className="trust-label">Professionnels</p>
-          <h2 id="partnership-title">Le soin de vos espaces, au rythme de votre activité.</h2>
-          <p>Pour un besoin ponctuel ou récurrent, parlons de vos locaux, des surfaces à nettoyer et de vos contraintes d’accès.</p>
-          <a className="action-secondary" href={serviceQuoteUrl('un partenariat professionnel en nettoyage')}>Discuter d’un partenariat</a>
+          <h2 id="partnership-title">Entretien de bâtiments.</h2>
+          <p>Bureaux, locaux et parties communes. Définissons ensemble les espaces à entretenir, la fréquence et les contraintes d’accès. Périmètre à confirmer au devis.</p>
+          <div className="partnership-actions">
+            <Link className="action-secondary" href="/professionnels">Découvrir l’offre professionnelle</Link>
+            <a className="action-secondary" href={serviceQuoteUrl('un partenariat professionnel en nettoyage')}>Discuter d’un partenariat</a>
+          </div>
         </div>
         <ul aria-label="Professionnels concernés">
           {audiences.map(audience => <li key={audience}>{audience}</li>)}

@@ -15,7 +15,7 @@ async (page) => {
     await gallery.scrollIntoViewIfNeeded();
     await p.waitForFunction(() => document.querySelector('.gallery-arrows button').disabled);
     check('Ordre des sections '+width, await p.locator('main > section').evaluateAll(elements => elements.map(e=>e.id).filter(id=>['transformation','galerie','prestations'].includes(id)).join(',') === 'transformation,galerie,prestations'));
-    check('Quatre visuels dans l’ordre éditorial '+width, (await gallery.locator('figure h3').allTextContents()).join('|') === 'Le soin des assises|Le soin des textiles|Le geste de nettoyage|Le salon après le soin');
+    check('Quatre visuels dans l’ordre éditorial '+width, (await gallery.locator('figure h3').allTextContents()).join('|') === 'Le soin des assises|Le soin des textiles|Le geste de nettoyage|Le soin du mobilier');
     check('Précédent désactivé au début '+width, await previous.isDisabled());
     await next.click();
     await p.waitForFunction(() => document.querySelector('.gallery-rail').scrollLeft > 100);
@@ -38,9 +38,9 @@ async (page) => {
     check('Début et limite gauche '+width, await previous.isDisabled());
     check('Médias lazy '+width, await p.locator('#galerie img, #prestations img').evaluateAll(images => images.every(i => i.loading === 'lazy')));
     check('Pas de mouvement en mode réduit '+width, await p.locator('.media-reveal').evaluateAll(elements => elements.every(e=>getComputedStyle(e).animationName === 'none')));
-    check('Mentions sur chaque média '+width, await p.locator('#galerie .media-note, #prestations .media-note').count() === 10);
+    check('Médias sans badge de démonstration '+width, await p.locator('#galerie, #prestations').getByText(/illustration générée|image de démonstration|photo.*à venir/i).count() === 0);
     check('Six prestations '+width, await p.locator('.service-card').count() === 6);
-    check('Six mentions tarif provisoire '+width, await p.locator('.service-price span').filter({hasText:'Tarif provisoire'}).count() === 6);
+    check('Six prestations sur devis '+width, await p.locator('.service-price').filter({hasText:'Sur devis'}).count() === 6);
     const expected = ['canapes', 'matelas', 'tapis', 'moquettes', 'terrasses', 'chantier'];
     const links = p.locator('.service-quote');
     const urls = await links.evaluateAll(elements=>elements.map(e=>e.href));

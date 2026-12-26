@@ -1,0 +1,149 @@
+async page => {
+  const base = new URL(page.url()).origin;
+  const checks = [], errors = [];
+  const check = (name, pass, evidence) => checks.push({name, pass: Boolean(pass), evidence});
+  const observe = p => {
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  };
+  observe(page);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const services = ['canape','matelas','tapis','moquette','terrasse','fin-de-chantier'];
+  const ids = ['canapes','matelas','tapis','moquettes','terrasses','chantier'];
+  const routes = ['/', '/professionnels', '/carte', '/faq', '/mentions-legales', '/confidentialite', ...services.map(s => '/prestations/'+s)];
+  const internal = new Set(), anchors = new Map();
+  for (const route of routes) {
+    const response = await page.goto(base+route);
+    await page.locator('main h1').first().waitFor();
+    if (route === '/') await page.locator('#avis').waitFor();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].filter(i => i.offsetWidth).map(i => {
+        i.loading = 'eager';
+        return i.decode();
+      }));
+    });
+    check('Page et titre unique '+route, response.ok() && await page.locator('main h1').count() === 1);
+    check('Manrope '+route, await page.evaluate(() => [...document.fonts].some(f => f.status === 'loaded' && /manrope/i.test(f.family))));
+    anchors.set(route, await page.locator('[id]').evaluateAll(els => els.map(el => '#'+el.id)));
+    for (const url of await page.locator('a[href]').evaluateAll(els => els.map(el => el.href))) {
+      if (new URL(url).origin === base) internal.add(url);
+    }
+    for (const width of [320,375,430,768,1024,1100,1280,1440,1920,2560]) {
+      await page.setViewportSize({width,height:width < 700 ? 812 : 900});
+      const ok = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll('h1,h2,.header-inner,.footer-columns,.quote-fields,.detail-intro,.pro-intro')].every(e=>e.scrollWidth<=e.clientWidth+1));
+      check('Largeur '+width+' '+route, ok);
+    }
+  }
+  for(const href of internal) {
+    const {pathname,hash}=new URL(href);
+    if (pathname === '/carte/cleanicall.vcf') {
+      const response = await page.request.get(href);
+      check('Contact vCard téléchargeable', response.ok() && response.headers()['content-type'].startsWith('text/vcard') && (await response.text()).includes('TEL;TYPE=WORK,VOICE:+33749816082'));
+    } else {
+      check('Destination '+pathname+hash, anchors.has(pathname) && (!hash || anchors.get(pathname).includes(hash)));
+    }
+  }
+
+  await page.goto(base);
+  for (const [from,to] of [[375,1440],[1024,1366],[1440,390]]) {
+    await page.setViewportSize({width:from,height:800});
+    if (from<1100) await page.locator('.menu-toggle:visible').click();
+    await page.getByRole('button',{name:'Prestations',exact:true}).click();
+    const directory=page.getByRole('dialog');
+    await directory.waitFor();
+    await page.setViewportSize({width:to,height:800});
+    check('Menu des fiches '+from+'→'+to, await directory.isVisible() && await directory.locator('a[href^="/prestations/"]').count()===6);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog.preview-dialog').waitFor({state:'detached'});
+    check('Aucune modale bloquante '+to, await page.locator('dialog[open]').count()===0 && await page.locator('.header-quote:visible').evaluate(e=>e===document.activeElement));
+  }
+  await page.setViewportSize({width:1440,height:900});
+  for (const [i,slug] of services.entries()) {
+    await page.goto(base);
+    const card = page.locator('.service-'+ids[i]);
+    await card.locator('h3 a').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL(base+'/prestations/'+slug);
+    const expected='/?prestation='+ids[i]+'#devis';
+    check('Devis contextuel '+slug, await page.locator('.header-quote:visible').getAttribute('href')===expected &&
+      await page.locator('.footer-quote').getAttribute('href')===expected);
+    await page.locator('.detail-actions .action-quote').click();
+    await page.waitForURL(base+expected);
+    await page.locator('input[name=prestation]:checked').first().waitFor({state:'attached'});
+    check('Choix et ancre '+slug, await page.locator('input[name=prestation]:checked').inputValue()===ids[i] &&
+      await page.locator('#devis').evaluate(el=>el.getBoundingClientRect().top>=60 && el.getBoundingClientRect().top<innerHeight));
+  }
+  await page.goto(base+'/faq');
+  const questions=page.locator('summary');
+  check('FAQ', await questions.count()===5);
+  for (const entry of await questions.all()) {
+    await entry.focus(); await page.keyboard.press('Enter');
+    const opened=await entry.evaluate(el=>el.parentElement.open);
+    await page.keyboard.press('Space');
+    check('Accordéon '+await entry.textContent(), opened && !(await entry.evaluate(el=>el.parentElement.open)));
+  }
+  await page.goto(base);
+  await page.setViewportSize({width:1024,height:768});
+  await page.evaluate(()=>window.scrollTo(0,0));
+  const shortcut=page.locator('.floating-whatsapp');
+  await shortcut.waitFor({state:'hidden'});
+  check('Coin du comparateur accessible sur tablette', await shortcut.isHidden());
+  await page.setViewportSize({width:812,height:375});
+  await page.locator('.menu-toggle').click();
+  const contact=page.locator('.mobile-navigation a[href="/faq"]');
+  await contact.focus();
+  check('Menu en paysage',await contact.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1920,height:1080});
+  await shortcut.waitFor({state:'visible'});
+  check('Retour du raccourci hors des contrôles',await shortcut.isVisible());
+  const slider=page.getByRole('slider');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  check('Comparateur début', await slider.inputValue()==='0');
+  await page.keyboard.press('End');
+  check('Comparateur fin', await slider.inputValue()==='100');
+  const surface=page.locator('.comparison-images');
+  await surface.scrollIntoViewIfNeeded();
+  const box=await surface.boundingBox();
+  await page.mouse.move(box.x+box.width*.72,box.y+100);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.28,box.y+100,{steps:10});
+  await page.mouse.up();
+  check('Comparateur souris',Math.abs(Number(await slider.inputValue())-28)<2);
+  check('Mouvement réduit sans curseur',!(await page.locator('html').evaluate(e=>e.hasAttribute('data-animated-cursor'))));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('.header-quote:visible').hover();
+  await page.waitForSelector('.animated-cursor[data-hover]',{state:'attached'});
+  check('Halo et sélection',await page.evaluate(()=>getComputedStyle(document.querySelector('.animated-cursor-ring')).boxShadow !== 'none' &&
+    getComputedStyle(document.querySelector('.hero h1'),'::selection').color==='rgb(49, 95, 174)'));
+  const mobile=await page.context().browser().newContext({viewport:{width:375,height:812},deviceScaleFactor:2,hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  const p=await mobile.newPage(); observe(p);
+  await p.goto(base);
+  await p.locator('.menu-toggle:visible').tap();
+  await p.getByRole('navigation',{name:'Navigation principale mobile'}).getByRole('link',{name:'FAQ',exact:true}).tap();
+  await p.waitForURL(base+'/faq');
+  await p.locator('summary').first().tap();
+  check('FAQ tactile', await p.locator('details[open]').count()===1);
+  await p.locator('.menu-toggle:visible').tap();
+  await p.getByRole('button',{name:'Prestations'}).tap();
+  await p.getByRole('dialog').getByRole('link',{name:'Nettoyage de tapis'}).tap();
+  await p.waitForURL(base+'/prestations/tapis');
+  await p.locator('.wordmark:visible').tap();
+  await p.waitForURL(base+'/#contenu');
+  const image=p.locator('.comparison-images');
+  await image.scrollIntoViewIfNeeded();
+  const rect=await image.boundingBox();
+  const cdp=await mobile.newCDPSession(p);
+  for(const x of [70,100,150,240,290]) {
+    await cdp.send('Input.dispatchTouchEvent',{type:x===70?'touchStart':'touchMove', touchPoints:[{x:rect.x+x,y:rect.y+100}]});
+  }
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  check('Comparateur tactile', Number(await p.getByRole('slider').inputValue())>78);
+  check('Pas de curseur tactile', !(await p.locator('html').evaluate(e=>e.hasAttribute('data-animated-cursor'))));
+  await mobile.close();
+  check('Erreurs console et JavaScript', errors.length===0, errors);
+  return {checks,passed:checks.filter(c=>c.pass).length,failed:checks.filter(c=>!c.pass).length,errors};
+}

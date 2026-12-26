@@ -66,7 +66,6 @@ export function CarouselPrototype() {
   return <section className="carousel-v2-shell" aria-labelledby="carousel-v2-title">
     <header className="carousel-v2-header">
       <h1 id="carousel-v2-title">Chaque détail fait la différence.</h1>
-      <p>Visuels de démonstration. Photos du client à venir.</p>
     </header>
     <div className="carousel-v2-controls">
       <p id="carousel-v2-help">Faites glisser les images ou utilisez les flèches.</p>
@@ -99,7 +98,6 @@ export function CarouselPrototype() {
           } as CSSProperties}>
           <div className="carousel-v2-frame">
             <Image src={media.image} alt="" fill sizes="(max-width: 700px) 85vw, 76vw" draggable={false} />
-            <span>{media.note}</span>
           </div>
           <figcaption>
             <h2>{media.title}</h2>
