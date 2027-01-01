@@ -17,7 +17,7 @@ function ServiceCard({ service }: { service: Service }) {
     </div>
     <div className="service-copy">
       <h3 id={`service-${service.id}`}>
-        <Link href={servicePages[service.id]}>{service.title}<span aria-hidden="true"> ↗</span></Link>
+        <Link href={servicePages[service.id]}>{service.title}</Link>
       </h3>
       <p>{service.description}</p>
       <div className="service-action">

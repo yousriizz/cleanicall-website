@@ -27,35 +27,29 @@ function CleaningStory() {
       <div className="trust-section">
         <p className="trust-label">Comment ça marche</p>
         <h2 id="story-title">Trois étapes.<br />Un intérieur transformé.</h2>
-        <StoryTrack>
-          <div className="trust-story-scene">
-            <figure className="trust-machine">
-              <div className="trust-machine-frame">
-                <Image className="trust-shot trust-shot-wide" src={storyImages[0]} alt="" fill sizes={machineSizes} />
-                <Image className="trust-shot trust-shot-calendar" src={storyImages[1]} alt="" fill sizes={machineSizes} />
-                <Image className="trust-shot trust-shot-result" src={storyImages[2]} alt="" fill sizes={machineSizes} />
-              </div>
-            </figure>
-            <div className="trust-story-narrative">
-              <div className="trust-story-progress" aria-hidden="true">
-                <span>01</span><span>02</span><span>03</span>
-              </div>
-              <ol className="trust-story-steps" role="list">
-                {steps.map((step, index) => (
-                  <li className="trust-story-step" key={step.title}>
-                    <div className="trust-story-copy">
-                      <span className="trust-step-number" aria-hidden="true">0{index + 1}</span>
-                      <h3>{step.title}</h3>
-                      <p>{step.description}</p>
-                      <figure className="trust-static-shot">
-                        <Image src={storyImages[index]} alt="" fill sizes="(min-width: 1280px) 395px, (min-width: 900px) 32vw, 92vw" />
-                      </figure>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+        <StoryTrack media={
+          <figure className="trust-machine">
+            <div className="trust-machine-frame">
+              <Image className="trust-shot trust-shot-wide" src={storyImages[0]} alt="" fill sizes={machineSizes} />
+              <Image className="trust-shot trust-shot-calendar" src={storyImages[1]} alt="" fill sizes={machineSizes} />
+              <Image className="trust-shot trust-shot-result" src={storyImages[2]} alt="" fill sizes={machineSizes} />
             </div>
-          </div>
+          </figure>
+        }>
+          <ol className="trust-story-steps" role="list">
+            {steps.map((step, index) => (
+              <li className="trust-story-step" key={step.title}>
+                <div className="trust-story-copy">
+                  <span className="trust-step-number" aria-hidden="true">0{index + 1}</span>
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                  <figure className="trust-static-shot">
+                    <Image src={storyImages[index]} alt="" fill sizes="(min-width: 1280px) 395px, (min-width: 900px) 32vw, 92vw" />
+                  </figure>
+                </div>
+              </li>
+            ))}
+          </ol>
         </StoryTrack>
         <a className="action-primary action-quote trust-story-action" href={contact.whatsapp}>Envoyer mes photos sur WhatsApp</a>
       </div>

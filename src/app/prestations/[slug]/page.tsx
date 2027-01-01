@@ -19,7 +19,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
   const service = services.find(item => servicePages[item.id] === `/prestations/${slug}`);
   if (!service) notFound();
 
-  const { alt, introduction, tips } = details[service.id];
+  const { alt, introduction, outcome, preparation, tips } = details[service.id];
 
   return (
     <div className="cleanicall">
@@ -33,6 +33,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
             </Link>
             <h1>{service.title}</h1>
             <p>{introduction}</p>
+            <p className="detail-price">{service.price}</p>
             <div className="detail-actions">
               <Link className="action-primary action-quote" href={`/${quoteFor(service)}`}>Demander un devis</Link>
               <a className="action-primary" href={serviceQuoteUrl(service.message)}><Icon name="whatsapp" /> WhatsApp</a>
@@ -44,8 +45,19 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
           </figure>
         </div>
 
+        <section className="detail-guide" aria-labelledby="intervention-title">
+          <h2 id="intervention-title">Comment se déroule l’intervention ?</h2>
+          <ul>
+            <li><h3>Vérifier la surface</h3><p>Nous faisons le point sur le support, son état et les zones à traiter avant de commencer.</p></li>
+            <li><h3>Nettoyer les zones convenues</h3><p>Le nettoyage suit le périmètre du devis et tient compte des précautions propres à la surface.</p></li>
+            <li><h3>Faire le point sur le résultat</h3><p>{outcome}</p></li>
+          </ul>
+          <p className="detail-note">La durée de référence est de 1 h 30. Elle varie selon la surface, son état et les conditions d’accès.</p>
+        </section>
+
         <section className="detail-guide" aria-labelledby="guide-title">
-          <h2 id="guide-title">Préparer votre demande</h2>
+          <h2 id="guide-title">Avant notre passage</h2>
+          <p className="detail-note">{preparation}</p>
           <ul>
             {tips.map(({ title, text }) => (
               <li key={title}>
@@ -54,6 +66,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
               </li>
             ))}
           </ul>
+          <Link className="action-primary action-quote detail-final-cta" href={`/${quoteFor(service)}`}>Demander un devis</Link>
         </section>
       </main>
     </div>

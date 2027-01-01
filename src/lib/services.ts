@@ -1,11 +1,10 @@
-/** Contenus du brief itération 2 : offre et tarifs à confirmer avant publication. */
 export const services = [
-  { id: 'canapes', title: 'Nettoyage de canapés', description: 'Assises, dossiers et accoudoirs en tissu.', price: 'Sur devis', image: '/images/appartement/selection-canape.webp', message: 'un nettoyage de canapé' },
-  { id: 'matelas', title: 'Nettoyage de matelas', description: 'Pour les matelas simples et doubles.', price: 'Sur devis', image: '/images/appartement/matelas-sans-personnes.webp', message: 'un nettoyage de matelas' },
-  { id: 'tapis', title: 'Nettoyage de tapis', description: 'Tapis de petite et grande taille.', price: 'Sur devis', image: '/images/appartement/selection-tapis.webp', message: 'un nettoyage de tapis' },
+  { id: 'canapes', title: 'Nettoyage de canapés', description: 'Assises, dossiers et accoudoirs en tissu.', price: 'À partir de 60 €', image: '/images/appartement/selection-canape.webp', message: 'un nettoyage de canapé' },
+  { id: 'matelas', title: 'Nettoyage de matelas', description: 'Pour les matelas simples et doubles.', price: 'À partir de 60 €', image: '/images/appartement/matelas-sans-personnes.webp', message: 'un nettoyage de matelas' },
+  { id: 'tapis', title: 'Nettoyage de tapis', description: 'Tapis de petite et grande taille.', price: 'À partir de 30 €', image: '/images/appartement/selection-tapis.webp', message: 'un nettoyage de tapis' },
   { id: 'moquettes', title: 'Nettoyage de moquettes', description: 'Revêtements textiles au sol.', price: 'Sur devis', image: '/images/appartement/moquette-sans-personnes.webp', message: 'un nettoyage de moquette' },
   { id: 'terrasses', title: 'Nettoyage de terrasses', description: 'Surfaces extérieures.', price: 'Sur devis', image: '/images/appartement/terrasse.webp', message: 'un nettoyage de terrasse' },
-  { id: 'chantier', title: 'Nettoyage de fin de chantier', description: 'Remise en état après travaux.', price: 'Sur devis', image: '/images/appartement/chantier.webp', message: 'un nettoyage de fin de chantier' },
+  { id: 'chantier', title: 'Nettoyage de chantier', description: 'Remise en état après travaux.', price: 'Sur devis', image: '/images/appartement/chantier.webp', message: 'un nettoyage de chantier' },
 ] as const;
 
 export type Service = (typeof services)[number];

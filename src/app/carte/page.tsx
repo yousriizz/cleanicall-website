@@ -23,7 +23,7 @@ const contacts = [
   { label: 'Instagram', value: '@cleanic.all1', href: instagram, icon: 'instagram' },
 ] as const;
 
-const services = ['Fin de chantier', 'Bureaux et locaux', 'Hôtels', 'Conciergeries', 'Syndics', 'Textile mobilier'];
+const services = ['Nettoyage de chantier', 'Bureaux et locaux', 'Hôtels', 'Conciergeries', 'Syndics', 'Textile mobilier'];
 
 const departments = [
   ['75', 'Paris'], ['77', 'Seine-et-Marne'], ['78', 'Yvelines'], ['91', 'Essonne'],
@@ -51,7 +51,7 @@ export default function BusinessCardPage() {
         </header>
         <section className="card-section card-hero">
           <h1 id="card-title">Le soin de vos espaces, <span>au rythme de votre activité.</span></h1>
-          <p>Nettoyage de fin de chantier, de locaux et de textiles pour les professionnels d’Île-de-France. Ponctuel ou récurrent.</p>
+          <p>Nettoyage de chantier, de locaux et de textiles pour les professionnels d’Île-de-France. Ponctuel ou récurrent.</p>
           <Image className="card-illustration" src="/images/carte/immeuble.svg" alt="Coupe d’un immeuble avec chantier, bureau, parties communes, chambre d’hôtel, salon et logement de location." width={420} height={300} unoptimized />
           <div className="card-cta">
             <a className="action-primary" href={whatsapp}><ContactIcon name="whatsapp" />Devis WhatsApp</a>

@@ -18,9 +18,15 @@ const manrope = localFont({
   fallback: ["Arial", "Helvetica", "sans-serif"],
 });
 
+const shareTitle = 'Cleanic’All | Nettoyage de textiles et de chantier';
+const shareDescription = 'Canapés, matelas, tapis et nettoyage de chantier en Île-de-France. Demandez votre devis à Cleanic’All.';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'cleanicall-website.vercel.app'}`),
+  openGraph: { type: 'website', locale: 'fr_FR', siteName: 'Cleanic’All', title: shareTitle, description: shareDescription },
+  twitter: { card: 'summary_large_image', title: shareTitle, description: shareDescription, images: ['/opengraph-image.jpg'] },
   title: "Cleanic’All — Nettoyage canapé, matelas et tapis en Île-de-France",
-  description: "Nettoyage professionnel à domicile de canapés, matelas, tapis et fin de chantier en Île-de-France. Demandez votre devis à Cleanic’All.",
+  description: "Nettoyage professionnel à domicile de canapés, matelas, tapis et de chantier en Île-de-France. Demandez votre devis à Cleanic’All.",
   robots: { index: false, follow: false },
 };
 

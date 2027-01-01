@@ -20,7 +20,6 @@
   text-wrap: pretty;
 }
 .professionals-page .pro-quote-action { min-height: 48px; box-shadow: none; white-space: normal; text-align: center; }
-.pro-quote-action span { font-size: 18px; }
 .pro-intro > a { margin-top: 26px; }
 .pro-image { position: relative; overflow: hidden; border-radius: 24px; background: var(--section); margin: 0; }
 .pro-image img { object-fit: cover; }
@@ -39,8 +38,6 @@
 .pro-service-link { display: flex; justify-content: space-between; gap: 8px; align-items: center; border-top: 1px solid var(--divider); color: var(--brand); font-size: 13px; font-weight: 700; min-height: 46px; margin-top: auto; }
 .pro-service-link:hover { color: var(--brand-hover); text-decoration: underline; text-underline-offset: 4px; }
 .pro-service-link:focus-visible { outline-offset: 2px; border-radius: 4px; }
-.pro-service-link span { font-size: 19px; transition: transform 180ms var(--ease-reveal); }
-.pro-service-link:hover span { transform: translate(2px, -2px); }
 .pro-contact { padding-block: clamp(48px, 7vw, 96px); }
 .pro-conversion {
   background: var(--brand-deep);
@@ -83,3 +80,10 @@
   .pro-actions { justify-self: stretch; width: 100%; }
 }
 :root[data-theme="dark"] .pro-conversion .pro-quote-action { --selection-ink: var(--brand-fill); }
+
+.pro-terms { margin-block: 34px 26px; }
+.pro-terms h3 { font-weight: 700; }
+.pro-terms p { max-width: 68ch; margin-top: 8px; color: var(--caption); line-height: 1.6; }
+.pro-all-services { border-top: 1px solid var(--divider); }
+.pro-all-services summary { padding-block: 18px; font-weight: 700; cursor: pointer; }
+.pro-all-services .pro-services-grid { margin-top: 10px; }

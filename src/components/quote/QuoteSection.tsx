@@ -1,11 +1,17 @@
+import { Suspense } from 'react';
+import { connection } from 'next/server';
 import Image from 'next/image';
 import { contact } from '@/lib/contact';
 import { Icon } from '@/components/ui/Icon';
 import { quoteConfig } from '@/lib/quote-config';
 import { QuoteForm } from './QuoteForm';
 
+async function QuoteFormData() {
+  await connection();
+  return <QuoteForm mode={quoteConfig()?.mode} />;
+}
+
 export function QuoteSection() {
-  const formMode = quoteConfig()?.mode;
   return <section id="devis" className="quote-section" aria-labelledby="quote-title" tabIndex={-1}>
     <h2 id="quote-title">Tout commence ici.</h2>
     <p className="quote-intro">Un intérieur transformé, à quelques clics.</p>
@@ -23,7 +29,7 @@ export function QuoteSection() {
         </figure>
         <a className="quote-form-jump" href="#quote-form-title">Utiliser le formulaire</a>
       </div>
-      <QuoteForm mode={formMode} />
+      <Suspense fallback={<div className="quote-form"><h3 id="quote-form-title">Votre demande de devis</h3><p>Chargement du formulaire…</p></div>}><QuoteFormData /></Suspense>
     </div>
   </section>;
 }

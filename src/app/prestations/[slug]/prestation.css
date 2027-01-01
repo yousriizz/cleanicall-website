@@ -54,3 +54,7 @@
   .detail-intro figure { aspect-ratio: 1.32; min-height: 340px; width: 100%; }
   .detail-guide ul { grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 3vw, 48px); }
 }
+
+.detail-intro .detail-price { color: var(--brand); font-weight: 700; }
+.detail-note { margin-block: 18px; max-width: 70ch; color: var(--caption); }
+.detail-final-cta { margin-top: 20px; }

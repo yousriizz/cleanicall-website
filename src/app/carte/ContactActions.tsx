@@ -5,7 +5,7 @@ import { contact } from '@/lib/contact';
 
 const website = 'https://cleanicall.com';
 const coordinates = [
-  'Cleanic’All, nettoyage de fin de chantier, de locaux et de textiles pour les professionnels en Île-de-France',
+  'Cleanic’All, nettoyage de chantier, de locaux et de textiles pour les professionnels en Île-de-France',
   'Tél / WhatsApp : +33 7 49 81 60 82',
   `Mail : ${contact.email}`,
   `Site : ${website}`,

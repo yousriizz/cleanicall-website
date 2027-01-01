@@ -59,7 +59,7 @@ export function PreviewAction({ children, destination, className }: PreviewActio
                 <li key={service.id}>
                   <Link href={servicePages[service.id]} aria-current={pathname === servicePages[service.id] ? 'page' : undefined}
                     onNavigate={() => dialog.current?.close()}>
-                    {service.title}<span aria-hidden="true">→</span>
+                    {service.title}
                   </Link>
                 </li>
               ))}
